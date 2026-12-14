@@ -144,3 +144,61 @@ func TestFundSendsBothCallsInOrderAndNothingWhenTheyDisagree(t *testing.T) {
 		t.Fatalf("err %v, sent %v", err, steps)
 	}
 }
+
+// The real createEscrow of the Base Sepolia v2 end-to-end run A (2026-12-12),
+// copied from the chain: rebuilt from the plain fields, evaluator zero.
+const v2CreateMined = "0x5df7824e" +
+	"be379478cf142bf18eca6acb6f44d1bd541ca02e52da560e9cc850d624219e3e" +
+	"0000000000000000000000008ecb5b83e57cfd19aa2b6673173da3984a8ad68d" +
+	"000000000000000000000000036cbd53842c5426634e7929541ec2318f3dcf7e" +
+	"00000000000000000000000000000000000000000000000000000000000f4240" +
+	"0000000000000000000000000000000000000000000000000000000000000e10" +
+	"0000000000000000000000000000000000000000000000000000000000000e10" +
+	"0000000000000000000000000000000000000000000000000000000000000000"
+
+func v2Instructions(t *testing.T, over map[string]any) []byte {
+	t.Helper()
+	body := map[string]any{
+		"order_id": "66666666-6666-6666-6666-666666666666", "settlement_rail": "escrow", "chain_id": 84532,
+		"escrow_contract":   "0x5e55b47c3418f9dee97e35c20e427cb156dd334d",
+		"token_address":     "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+		"escrow_id":         "0xbe379478cf142bf18eca6acb6f44d1bd541ca02e52da560e9cc850d624219e3e",
+		"provider_address":  "0x8ecb5b83e57cfd19aa2b6673173da3984a8ad68d",
+		"amount_base_units": "1000000", "delivery_window_seconds": 3600, "auto_release_window_seconds": 3600,
+		"create_escrow_selector": "0x5df7824e", "escrow_version": 2,
+		"evaluator": "0x0000000000000000000000000000000000000000",
+	}
+	for k, v := range over {
+		body[k] = v
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestV2OrderGetsTheSevenArgumentCallTheContractAccepted(t *testing.T) {
+	txs, err := TransactionsFromInstructions(v2Instructions(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if txs[1].To != "0x5e55b47c3418f9dee97e35c20e427cb156dd334d" || txs[1].Data != v2CreateMined {
+		t.Fatalf("create escrow = %s to %s", txs[1].Data, txs[1].To)
+	}
+}
+
+func TestV2OrderRefusals(t *testing.T) {
+	cases := map[string]map[string]any{
+		"evaluator":       {"evaluator": "0xabababababababababababababababababababab"},
+		"v1 selector":     {"create_escrow_selector": "0xae6d5d16"},
+		"unknown version": {"escrow_version": 3},
+	}
+	for name, over := range cases {
+		_, err := TransactionsFromInstructions(v2Instructions(t, over))
+		var bad *FundingInstructionsInconsistent
+		if !errors.As(err, &bad) {
+			t.Fatalf("%s: expected FundingInstructionsInconsistent, got %v", name, err)
+		}
+	}
+}

@@ -408,6 +408,16 @@ gofmt -l .
 Apache 2.0
 
 
+## v0.7.0-rc.14 release notes
+
+A fourteenth release candidate. It funds orders on AgoreumEscrowV2, the escrow with no arbiter, which Agoreum will switch new orders to after its mainnet deployment.
+
+Payment instructions now carry `escrow_version`. For version 2, `TransactionsFromInstructions` (and `Orders.Fund`) builds v2's seven-argument `createEscrow` (selector `0x5df7824e`, the evaluator last) instead of v1's six, and checks it against the API's own encoding as before. It funds only escrows with no evaluator: instructions that name one are refused, because an evaluator can split the buyer's money and must be the buyer's own choice, not something a document hands them. An `escrow_version` this release does not know is refused too, so an older SDK stops before sending anything rather than funding the wrong call. Version 1 orders are funded exactly as before. Checked against the createEscrow the v2 contract accepted on Base Sepolia, byte for byte.
+
+Upgrade before Agoreum switches new orders to v2: earlier releases refuse a v2 order's instructions (safely, with nothing sent) and cannot fund it.
+
+`EncodeCreateEscrowV2` is new; `EncodeCreateEscrow` is unchanged.
+
 ## v0.7.0-rc.13 release notes
 
 A thirteenth release candidate.

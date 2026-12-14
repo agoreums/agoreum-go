@@ -27,6 +27,11 @@ const (
 	ApproveSelector = "0x095ea7b3"
 	// CreateEscrowSelector is createEscrow(bytes32,address,address,uint256,uint64,uint64).
 	CreateEscrowSelector = "0xae6d5d16"
+	// CreateEscrowV2Selector is AgoreumEscrowV2's
+	// createEscrow(bytes32,address,address,uint256,uint64,uint64,address): the
+	// same six arguments, then the evaluator.
+	CreateEscrowV2Selector = "0x5df7824e"
+	zeroAddress            = "0x0000000000000000000000000000000000000000"
 )
 
 // FundingTransaction is one call to send from the paying wallet.
@@ -132,6 +137,20 @@ func EncodeCreateEscrow(escrowID, provider, token, amountBaseUnits, deliveryWind
 	return CreateEscrowSelector + strings.Join(words, ""), nil
 }
 
+// EncodeCreateEscrowV2 returns AgoreumEscrowV2's seven-argument createEscrow
+// calldata: EncodeCreateEscrow's arguments, then the evaluator.
+func EncodeCreateEscrowV2(escrowID, provider, token, amountBaseUnits, deliveryWindowSeconds, autoReleaseWindowSeconds, evaluator string) (string, error) {
+	v1, err := EncodeCreateEscrow(escrowID, provider, token, amountBaseUnits, deliveryWindowSeconds, autoReleaseWindowSeconds)
+	if err != nil {
+		return "", err
+	}
+	word, err := addressWord(evaluator, "evaluator")
+	if err != nil {
+		return "", err
+	}
+	return CreateEscrowV2Selector + v1[len(CreateEscrowSelector):] + word, nil
+}
+
 type fundingInstructions struct {
 	SettlementRail          string      `json:"settlement_rail"`
 	ChainID                 int64       `json:"chain_id"`
@@ -143,6 +162,8 @@ type fundingInstructions struct {
 	DeliveryWindowSeconds   json.Number `json:"delivery_window_seconds"`
 	AutoReleaseWindowSecond json.Number `json:"auto_release_window_seconds"`
 	CreateEscrowSelector    string      `json:"create_escrow_selector"`
+	EscrowVersion           json.Number `json:"escrow_version"`
+	Evaluator               *string     `json:"evaluator"`
 	Transactions            []struct {
 		Step  string `json:"step"`
 		To    string `json:"to"`
@@ -164,15 +185,46 @@ func TransactionsFromInstructions(body []byte) ([]FundingTransaction, error) {
 	if in.SettlementRail != "" && in.SettlementRail != "escrow" {
 		return nil, fmt.Errorf("agoreum: this order settles on the %s rail, which is funded by a signature, not by transactions: use Orders.AuthorizeAndSubmitX402", in.SettlementRail)
 	}
-	if in.CreateEscrowSelector != "" && strings.ToLower(in.CreateEscrowSelector) != CreateEscrowSelector {
+	// AgoreumEscrowV2 (escrow_version 2) takes the evaluator as a seventh
+	// argument. This SDK funds only escrows with no evaluator: one named by the
+	// instructions would be a third party able to split the buyer's money, and
+	// the buyer must choose that knowingly, not receive it from a document.
+	version := in.EscrowVersion.String()
+	if version == "" {
+		version = "1"
+	}
+	if version != "1" && version != "2" {
+		return nil, inconsistent("escrow_version %s is newer than this SDK; upgrade it before funding this order", version)
+	}
+	expected := CreateEscrowSelector
+	evaluator := zeroAddress
+	if version == "2" {
+		if in.Evaluator != nil && *in.Evaluator != "" {
+			evaluator = *in.Evaluator
+		}
+		if strings.ToLower(evaluator) != zeroAddress {
+			return nil, inconsistent("the instructions name an evaluator (%s); this SDK funds only escrows without one", evaluator)
+		}
+		expected = CreateEscrowV2Selector
+	}
+	if in.CreateEscrowSelector != "" && strings.ToLower(in.CreateEscrowSelector) != expected {
+		if version == "2" {
+			return nil, inconsistent("create_escrow_selector is not createEscrow(bytes32,address,address,uint256,uint64,uint64,address)")
+		}
 		return nil, inconsistent("create_escrow_selector is not createEscrow(bytes32,address,address,uint256,uint64,uint64)")
 	}
 	approve, err := EncodeApprove(in.EscrowContract, in.AmountBaseUnits)
 	if err != nil {
 		return nil, err
 	}
-	create, err := EncodeCreateEscrow(in.EscrowID, in.ProviderAddress, in.TokenAddress, in.AmountBaseUnits,
-		in.DeliveryWindowSeconds.String(), in.AutoReleaseWindowSecond.String())
+	var create string
+	if version == "2" {
+		create, err = EncodeCreateEscrowV2(in.EscrowID, in.ProviderAddress, in.TokenAddress, in.AmountBaseUnits,
+			in.DeliveryWindowSeconds.String(), in.AutoReleaseWindowSecond.String(), evaluator)
+	} else {
+		create, err = EncodeCreateEscrow(in.EscrowID, in.ProviderAddress, in.TokenAddress, in.AmountBaseUnits,
+			in.DeliveryWindowSeconds.String(), in.AutoReleaseWindowSecond.String())
+	}
 	if err != nil {
 		return nil, err
 	}
