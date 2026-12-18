@@ -67,6 +67,11 @@ func (o *Orders) SignAndRecordDelivery(ctx context.Context, orderID string, sign
 			Note:    "Delivery was already recorded on chain for this order.",
 		}, nil
 	}
+	// Only a Delivery statement for the contract and chain the response names
+	// is signed: refused before the signer is called (0.7.0-rc.15).
+	if err := CheckDeliveryRequest(req); err != nil {
+		return DeliveryRecordResult{}, err
+	}
 	signature, err := sign(ctx, req.TypedData)
 	if err != nil {
 		return DeliveryRecordResult{}, err

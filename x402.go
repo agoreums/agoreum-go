@@ -51,7 +51,7 @@ type EIP712TypedData struct {
 	Types       map[string][]EIP712Field `json:"types"`
 	PrimaryType string                   `json:"primaryType"`
 	Domain      EIP712Domain             `json:"domain"`
-	Message     map[string]string        `json:"message"`
+	Message     EIP712Message            `json:"message"`
 }
 
 // EIP712Field is one typed field in an EIP-712 type definition.
@@ -241,6 +241,17 @@ func (a X402Authorization) CheckConsistency() error {
 	}
 	if !strings.EqualFold(anyString(info["operator"]), i.OperatorContract) {
 		problems = append(problems, "paymentInfo operator is not the operator contract")
+	}
+	// Who is paid what. Until 0.7.0-rc.15 only payTo was bound, not
+	// paymentInfo.receiver, the address the capture pays (outside report).
+	if !strings.EqualFold(anyString(info["receiver"]), i.ProviderAddress) {
+		problems = append(problems, "paymentInfo receiver is not the provider")
+	}
+	if !strings.EqualFold(anyString(info["token"]), i.TokenAddress) {
+		problems = append(problems, "paymentInfo token is not the instructions' token")
+	}
+	if anyString(info["maxAmount"]) != i.AmountBaseUnits {
+		problems = append(problems, "paymentInfo maxAmount is not the order amount")
 	}
 	if anyInt(info["authorizationExpiry"]) != i.AuthorizationExpiry {
 		problems = append(problems, "paymentInfo authorizationExpiry is not the published expiry")

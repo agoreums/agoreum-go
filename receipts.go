@@ -250,6 +250,12 @@ type ReceiptDocument struct {
 	KeyID       string         `json:"key_id"`
 }
 
+// DocumentTypes is the type each envelope's signed payload must name.
+var DocumentTypes = map[string]string{
+	"receipt":     "https://agoreum.xyz/schemas/settlement-receipt-v1",
+	"attestation": "https://agoreum.xyz/schemas/reputation-attestation-v1",
+}
+
 // VerifyReceipt checks a receipt's signature against a fetched key document.
 //
 // Fetch the key document yourself rather than trusting a copy handed over with
@@ -276,6 +282,14 @@ func VerifyReceipt(doc ReceiptDocument, keys KeyDocument) ReceiptVerification {
 
 	if payload == nil {
 		result.Reason = "the document has no " + result.DocumentType + " object"
+		return result
+	}
+	// One key signs every kind of Agoreum document, so the envelope's field name
+	// proves nothing: the signed payload's own type must match it (0.7.0-rc.15,
+	// after an outside report showed a proof verifying as a receipt).
+	if got, _ := payload["type"].(string); got != DocumentTypes[result.DocumentType] {
+		result.Reason = fmt.Sprintf("the document is presented as a %s, but what was signed says it is %q",
+			result.DocumentType, got)
 		return result
 	}
 	if doc.Signature == "" {

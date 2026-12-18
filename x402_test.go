@@ -95,7 +95,7 @@ func TestX402SignBuildsExactlyTheExpectedPayload(t *testing.T) {
 		if doc.PrimaryType != "ReceiveWithAuthorization" {
 			t.Errorf("primaryType = %q", doc.PrimaryType)
 		}
-		if !reflect.DeepEqual(doc.Message, expected.Payload.Authorization) {
+		if !reflect.DeepEqual(map[string]string(doc.Message), expected.Payload.Authorization) {
 			t.Errorf("the SDK must hand the wallet the exact message:\n%v\n%v", doc.Message, expected.Payload.Authorization)
 		}
 		return v.Signature, nil

@@ -408,6 +408,16 @@ gofmt -l .
 Apache 2.0
 
 
+## v0.7.0-rc.15 release notes
+
+A fifteenth release candidate, with three checks before your wallet signs or trusts anything. All three come from outside security reports.
+
+**Delivery statements are checked before signing.** `Orders.SignAndRecordDelivery` used to hand the API's `typed_data` to your signer as received. A hostile or compromised response could have had a provider sign anything, a USDC transfer authorization included. The SDK now signs only one of the four Delivery statements the contracts accept (AgoreumEscrow v1 and v2, AgoreumX402Operator v1 and v2), for the contract and chain the response names, with no other field. Anything else raises `*DeliveryRequestInconsistent` and your signer is never called. The typed-data message type is now `EIP712Message`, which decodes a JSON number (the v2 statements' `deadline`) to its exact digits; a plain `map[string]string` could not decode a v2 statement at all.
+
+**x402 payments bind who is paid.** The authorization check bound the offer's `payTo` but not `paymentInfo.receiver`, the address the capture actually pays. `X402Authorization.CheckConsistency` now also requires the receiver to be the provider, and the token and `maxAmount` to match the instructions.
+
+**Receipts bind their type.** One key signs every kind of Agoreum document. `VerifyReceipt` now refuses a document whose signed `type` is not that of its envelope, for example a reputation attestation presented as a settlement receipt.
+
 ## v0.7.0-rc.14 release notes
 
 A fourteenth release candidate. It funds orders on AgoreumEscrowV2, the escrow with no arbiter, which Agoreum will switch new orders to after its mainnet deployment.
