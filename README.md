@@ -408,6 +408,10 @@ gofmt -l .
 Apache 2.0
 
 
+## v0.7.0-rc.16 release notes
+
+Settle an escrow by both parties from your own code (AgoreumEscrowV2 and the v2 x402 operator, which reach mainnet in January 2027). `Orders.SettlementProposals`, `ProposeSettlement`, `SignAndSubmitSettlement(ctx, orderID, proposalID, expectedProviderAmount, sign)` and `WithdrawSettlement`. Before `sign` runs, the Settlement is matched to the proposal and to `expectedProviderAmount`; anything else returns `*SettlementProposalInconsistent`.
+
 ## v0.7.0-rc.15 release notes
 
 A fifteenth release candidate, with three checks before your wallet signs or trusts anything. All three come from outside security reports.
