@@ -408,6 +408,10 @@ gofmt -l .
 Apache 2.0
 
 
+## v0.7.0-rc.17 release notes
+
+x402: before your signer runs, the payment document must be exactly USDC's ERC-3009 ReceiveWithAuthorization. Its primaryType, its type definitions, its message fields and USDC's own domain on Base and Base Sepolia are now checked, as its values already were. A hostile response could otherwise keep every value right and present an ERC-2612 Permit, which would grant an allowance over your USDC (outside report). Anything else is refused as an inconsistent instruction and nothing is signed.
+
 ## v0.7.0-rc.16 release notes
 
 Settle an escrow by both parties from your own code (AgoreumEscrowV2 and the v2 x402 operator, which reach mainnet in January 2027). `Orders.SettlementProposals`, `ProposeSettlement`, `SignAndSubmitSettlement(ctx, orderID, proposalID, expectedProviderAmount, sign)` and `WithdrawSettlement`. Before `sign` runs, the Settlement is matched to the proposal and to `expectedProviderAmount`; anything else returns `*SettlementProposalInconsistent`.

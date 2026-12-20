@@ -262,10 +262,56 @@ func (a X402Authorization) CheckConsistency() error {
 	if vb, ok := new(big.Int).SetString(msg["validBefore"], 10); ok && vb.Cmp(big.NewInt(i.AuthorizationExpiry)) > 0 {
 		problems = append(problems, "typed data validBefore is after the authorization expiry")
 	}
+	problems = append(problems, receiveWithAuthorizationShape(i.TypedData)...)
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrX402InstructionsInconsistent, strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// The only document an x402 payment may ask the buyer to sign: USDC's ERC-3009
+// ReceiveWithAuthorization. Until 0.7.0-rc.17 only the message's values were
+// checked, not what kind of document carried them (outside report): a hostile
+// response could keep every value right and present an ERC-2612 Permit, which
+// would give an attacker an allowance over the buyer's USDC.
+var receiveWithAuthorizationFields = []deliveryField{
+	{"from", "address"}, {"to", "address"}, {"value", "uint256"},
+	{"validAfter", "uint256"}, {"validBefore", "uint256"}, {"nonce", "bytes32"},
+}
+
+// USDC's own EIP-712 domain on the chains Agoreum runs on, read from the token.
+var usdcDomains = map[int64][2]string{
+	8453:  {"USD Coin", "2"}, // Base
+	84532: {"USDC", "2"},     // Base Sepolia
+}
+
+func receiveWithAuthorizationShape(td EIP712TypedData) []string {
+	var problems []string
+	if td.PrimaryType != "ReceiveWithAuthorization" {
+		problems = append(problems, fmt.Sprintf("typed data primaryType is %q, not ReceiveWithAuthorization", td.PrimaryType))
+	}
+	if strings.Join(sortedKeys(td.Types), ",") != "EIP712Domain,ReceiveWithAuthorization" {
+		problems = append(problems, "typed data types are not exactly EIP712Domain and ReceiveWithAuthorization")
+	}
+	if !sameFields(td.Types["EIP712Domain"], eip712DomainFields) {
+		problems = append(problems, "typed data EIP712Domain is not name, version, chainId, verifyingContract")
+	}
+	if !sameFields(td.Types["ReceiveWithAuthorization"], receiveWithAuthorizationFields) {
+		problems = append(problems, "typed data ReceiveWithAuthorization fields are not ERC-3009's")
+	}
+	allowed := map[string]bool{}
+	for _, f := range receiveWithAuthorizationFields {
+		allowed[f.name] = true
+	}
+	for _, k := range sortedKeys(td.Message) {
+		if !allowed[k] {
+			problems = append(problems, fmt.Sprintf("typed data message carries %q, which ReceiveWithAuthorization has no field for", k))
+		}
+	}
+	if want, known := usdcDomains[td.Domain.ChainID]; known && (td.Domain.Name != want[0] || td.Domain.Version != want[1]) {
+		problems = append(problems, fmt.Sprintf("typed data domain %q version %q is not USDC's on chain %d", td.Domain.Name, td.Domain.Version, td.Domain.ChainID))
+	}
+	return problems
 }
 
 // Summary is one paragraph a person can read before signing.
