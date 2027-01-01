@@ -99,8 +99,13 @@ func canonicalUint(value string) string {
 // CheckSettlementProposal returns a *SettlementProposalInconsistent unless the
 // proposal's typed data is the Settlement for exactly the split it states.
 // expectedProviderAmount is the provider's gross share you mean to agree to, in
-// USDC ("7.5"); pass "" only for a split you proposed yourself.
-func CheckSettlementProposal(p SettlementProposal, expectedProviderAmount string) error {
+// USDC ("7.5"); pass "" only for a split you proposed yourself. The contract must be one
+// of Agoreum's own; pass one Contracts for a deployment of your own. The check cannot
+// tell which of your orders the escrow id belongs to.
+func CheckSettlementProposal(p SettlementProposal, expectedProviderAmount string, own ...Contracts) error {
+	if len(own) > 1 {
+		return fmt.Errorf("agoreum: give one Contracts, not %d", len(own))
+	}
 	td := p.TypedData
 	var problems []string
 	if td.PrimaryType != "Settlement" {
@@ -160,6 +165,10 @@ func CheckSettlementProposal(p SettlementProposal, expectedProviderAmount string
 	}
 	if p.EscrowContract == "" || !strings.EqualFold(td.Domain.VerifyingContract, p.EscrowContract) {
 		problems = append(problems, "domain verifyingContract is not the proposal's escrow_contract")
+	} else if known {
+		if foreign := notOurs(td.Domain.Name, p.ChainID, p.EscrowContract, own); foreign != "" {
+			problems = append(problems, foreign)
+		}
 	}
 	if len(problems) > 0 {
 		return &SettlementProposalInconsistent{Problems: problems}
@@ -201,7 +210,7 @@ func (o *Orders) SignSettlement(ctx context.Context, orderID, proposalID, signat
 // proposal and to expectedProviderAmount (USDC; "" only for a split you
 // proposed yourself); a mismatch returns *SettlementProposalInconsistent before
 // sign is called. With both parties' signatures Agoreum relays settleByParties.
-func (o *Orders) SignAndSubmitSettlement(ctx context.Context, orderID, proposalID, expectedProviderAmount string, sign SignTypedData) (SettlementProposal, error) {
+func (o *Orders) SignAndSubmitSettlement(ctx context.Context, orderID, proposalID, expectedProviderAmount string, sign SignTypedData, own ...Contracts) (SettlementProposal, error) {
 	list, err := o.SettlementProposals(ctx, orderID)
 	if err != nil {
 		return SettlementProposal{}, err
@@ -219,7 +228,7 @@ func (o *Orders) SignAndSubmitSettlement(ctx context.Context, orderID, proposalI
 	if proposal.Status != "open" {
 		return SettlementProposal{}, fmt.Errorf("agoreum: settlement proposal %s is %s, not open", proposalID, proposal.Status)
 	}
-	if err := CheckSettlementProposal(*proposal, expectedProviderAmount); err != nil {
+	if err := CheckSettlementProposal(*proposal, expectedProviderAmount, own...); err != nil {
 		return SettlementProposal{}, err
 	}
 	signature, err := sign(ctx, proposal.TypedData)

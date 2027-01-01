@@ -69,6 +69,32 @@ func PublishedContracts(chainID int64) (contracts Contracts, ok bool) {
 	return Contracts{}, false
 }
 
+// notOurs says why contract is not Agoreum's version 2 contract called name on chainID,
+// or "" when it is. One Contracts in own replaces the published addresses.
+func notOurs(name string, chainID int64, contract string, own []Contracts) string {
+	known, have := PublishedContracts(chainID)
+	if len(own) == 1 {
+		known, have = own[0], true
+	}
+	if !have {
+		return fmt.Sprintf("Agoreum has no contracts on chain %d", chainID)
+	}
+	if name == escrowDomainName {
+		for address, version := range known.Escrows {
+			if version == 2 && strings.EqualFold(address, contract) {
+				return ""
+			}
+		}
+	} else {
+		for _, address := range known.Operators {
+			if strings.EqualFold(address, contract) {
+				return ""
+			}
+		}
+	}
+	return fmt.Sprintf("%s is not Agoreum's %s on chain %d", contract, name, chainID)
+}
+
 // Expected is what you agreed to before asking how to pay. Each field is checked
 // when it is set. Pass one to Fund, FundWithSignature, AuthorizeAndSubmitX402 or
 // any function that reads payment instructions; without it the contracts are

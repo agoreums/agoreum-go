@@ -86,26 +86,8 @@ func CheckDisputeRequest(req DisputeSignatureRequest, reason string, own ...Cont
 	if !ok || td.Domain.Version != "2" {
 		problem("domain %q version %q takes no signed dispute", td.Domain.Name, td.Domain.Version)
 	} else {
-		known, have := PublishedContracts(req.ChainID)
-		if len(own) == 1 {
-			known, have = own[0], true
-		}
-		if !have {
-			problem("Agoreum has no contracts on chain %d", req.ChainID)
-		} else {
-			ours := false
-			if td.Domain.Name == escrowDomainName {
-				for address, version := range known.Escrows {
-					ours = ours || (version == 2 && strings.EqualFold(address, req.Contract))
-				}
-			} else {
-				for _, address := range known.Operators {
-					ours = ours || strings.EqualFold(address, req.Contract)
-				}
-			}
-			if !ours {
-				problem("%s is not Agoreum's %s on chain %d", req.Contract, td.Domain.Name, req.ChainID)
-			}
+		if foreign := notOurs(td.Domain.Name, req.ChainID, req.Contract, own); foreign != "" {
+			problem("%s", foreign)
 		}
 		names := make([]string, len(shape))
 		for i, f := range shape {

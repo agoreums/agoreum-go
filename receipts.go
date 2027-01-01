@@ -33,18 +33,23 @@ import (
 // most are, so Agoreum's signer refuses to put one in a receipt.
 const MaxSafeInteger = 1<<53 - 1
 
-// ErrNotCanonicalisable reports a payload with no single canonical form that
+// NotCanonicalisable reports a payload with no single canonical form that
 // every language agrees on. Returned rather than guessed at: producing bytes
 // anyway would give a digest some other correct implementation disagrees with,
 // and the visible symptom would be a valid receipt looking forged.
-type ErrNotCanonicalisable struct {
+type NotCanonicalisable struct {
 	Path   string
 	Reason string
 }
 
-func (e *ErrNotCanonicalisable) Error() string {
+func (e *NotCanonicalisable) Error() string {
 	return fmt.Sprintf("%s: %s", e.Path, e.Reason)
 }
+
+// ErrNotCanonicalisable is the former name of NotCanonicalisable.
+//
+// Deprecated: use NotCanonicalisable. In Go the prefix Err is for values, not types.
+type ErrNotCanonicalisable = NotCanonicalisable
 
 // CanonicalReceipt returns the exact bytes an Agoreum receipt is signed over.
 //
@@ -93,13 +98,13 @@ func writeCanonical(b *strings.Builder, value any, path string) error {
 		// checked rather than assumed. A receipt carrying a genuine fraction has
 		// no canonical form: Go writes 1 where Python writes 1.0.
 		if v != float64(int64(v)) {
-			return &ErrNotCanonicalisable{path, fmt.Sprintf(
+			return &NotCanonicalisable{path, fmt.Sprintf(
 				"%v is not an integer, and a fractional number has no canonical "+
 					"form across languages. Agoreum carries fractional quantities "+
 					"as decimal strings", v)}
 		}
 		if v > MaxSafeInteger || v < -MaxSafeInteger {
-			return &ErrNotCanonicalisable{path, fmt.Sprintf(
+			return &NotCanonicalisable{path, fmt.Sprintf(
 				"%v is outside the safe integer range, so a JSON parser using "+
 					"doubles has already read a different number than the signer "+
 					"wrote", v)}
@@ -145,7 +150,7 @@ func writeCanonical(b *strings.Builder, value any, path string) error {
 		}
 		b.WriteByte(']')
 	default:
-		return &ErrNotCanonicalisable{path, fmt.Sprintf(
+		return &NotCanonicalisable{path, fmt.Sprintf(
 			"%T is not JSON and has no canonical form", value)}
 	}
 	return nil

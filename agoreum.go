@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the SDK version, sent in the User-Agent header.
-const Version = "0.7.0-rc.19"
+const Version = "0.7.0-rc.20"
 
 const (
 	defaultBaseURL    = "https://agoreum.xyz/api/v1"
@@ -49,6 +49,7 @@ type Client struct {
 	apiKey     string
 	baseURL    string
 	httpClient *http.Client
+	timeout    time.Duration
 	maxRetries int
 
 	// Marketplace groups public discovery calls (needs the marketplace:read scope).
@@ -78,12 +79,7 @@ func WithHTTPClient(h *http.Client) Option {
 
 // WithTimeout sets the per-request timeout. Ignored if WithHTTPClient is also used.
 func WithTimeout(d time.Duration) Option {
-	return func(c *Client) {
-		if c.httpClient == nil {
-			c.httpClient = &http.Client{}
-		}
-		c.httpClient.Timeout = d
-	}
+	return func(c *Client) { c.timeout = d }
 }
 
 // WithMaxRetries sets retries for read-only requests after network failures,
@@ -106,20 +102,47 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	c := &Client{
 		apiKey:     apiKey,
 		baseURL:    defaultBaseURL,
+		timeout:    defaultTimeout,
 		maxRetries: defaultMaxRetries,
 	}
 	for _, opt := range opts {
 		opt(c)
 	}
 	if c.httpClient == nil {
-		c.httpClient = &http.Client{Timeout: defaultTimeout}
+		c.httpClient = &http.Client{Timeout: c.timeout}
 	}
+	c.httpClient = answersWhereAsked(c.httpClient)
 	c.Marketplace = &Marketplace{client: c}
 	c.Agents = &Agents{client: c}
 	c.Services = &Services{client: c}
 	c.Orders = &Orders{client: c}
 	c.Requests = &Requests{client: c}
 	return c, nil
+}
+
+// answersWhereAsked is h without following redirects: Go sends X-API-Key along to
+// whatever host a redirect names. It is a copy, so the caller's own client, which may
+// be http.DefaultClient, keeps its settings. A client with its own redirect rule
+// keeps that rule.
+func answersWhereAsked(h *http.Client) *http.Client {
+	if h.CheckRedirect != nil {
+		return h
+	}
+	own := *h
+	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &own
+}
+
+// namesNothing reports whether a step of path is empty or only dots. url.PathEscape
+// leaves dots alone and a server folds such a step away, so an id of ".." would choose
+// another call, made with your key.
+func namesNothing(path string) bool {
+	for _, step := range strings.Split(strings.TrimLeft(path, "/"), "/") {
+		if step == "" || step == "." || step == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // Me returns the identity behind this API key. The key's granted scopes are on
@@ -137,6 +160,9 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 	switch strings.ToUpper(method) {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		maxRetries = c.maxRetries
+	}
+	if namesNothing(path) {
+		return nil, fmt.Errorf("agoreum: an id in %q is empty or only dots", path)
 	}
 	full := c.baseURL + "/" + strings.TrimLeft(path, "/")
 	if len(query) > 0 {
@@ -232,7 +258,7 @@ func doJSON[T any](ctx context.Context, c *Client, method, path string, query ur
 }
 
 func parseAPIError(status int, body []byte, retryAfter float64) *APIError {
-	e := &APIError{StatusCode: status, RetryAfter: retryAfter}
+	e := &APIError{StatusCode: status, RetryAfter: math.Max(0, retryAfter)}
 	var envelope struct {
 		Error struct {
 			Code      string         `json:"code"`

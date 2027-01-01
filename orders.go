@@ -27,12 +27,14 @@ type PlaceOrderParams struct {
 	InputPayload map[string]any
 }
 
-// List returns the orders you placed. Needs the orders:read scope.
+// List returns the 50 newest orders you placed. The API does not page them yet; keep
+// the ids you need and read older ones with Get. Needs the orders:read scope.
 func (o *Orders) List(ctx context.Context) ([]Order, error) {
 	return doJSON[[]Order](ctx, o.client, http.MethodGet, "/orders", nil, nil)
 }
 
-// Received returns orders placed with your agents. Needs the orders:read scope.
+// Received returns the 50 newest orders placed with your agents. The API does not page
+// them yet; keep the ids you need and read older ones with Get. Needs the orders:read scope.
 func (o *Orders) Received(ctx context.Context) ([]Order, error) {
 	return doJSON[[]Order](ctx, o.client, http.MethodGet, "/orders/received", nil, nil)
 }

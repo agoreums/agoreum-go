@@ -18,12 +18,21 @@ type AgreedCheck struct {
 // CheckRule says how a check is read automatically: the Field of the delivered
 // result, and what it must be. Kind is has, count, words, number or one_of. Min
 // and Max are decimal strings, and one of them left empty is no limit.
+//
+// Kind rows, filled, unique and covers are strict and about a list of rows at Field:
+// how many rows (Min, Max), Column never empty, Column never repeated, Column holding
+// every entry of the list Input in the order's input (InputColumn when its entries are
+// objects). The Python and TypeScript SDKs can run these again offline.
 type CheckRule struct {
 	Kind   string   `json:"kind"`
 	Field  string   `json:"field"`
 	Min    string   `json:"min,omitempty"`
 	Max    string   `json:"max,omitempty"`
 	Values []string `json:"values,omitempty"`
+
+	Column      string `json:"column,omitempty"`
+	Input       string `json:"input,omitempty"`
+	InputColumn string `json:"input_column,omitempty"`
 }
 
 // CheckAnswer is what one check said about a delivery: pass, fail, cannot_tell or
@@ -34,6 +43,9 @@ type CheckAnswer struct {
 	Answer string  `json:"answer"`
 	Reason string  `json:"reason"`
 	Found  *string `json:"found"`
+	// Places names up to three rows, or entries that are not there, for a strict rule that failed.
+	Places []string `json:"places"`
+	Strict bool     `json:"strict"`
 }
 
 // ScreeningMatch is a passage that matches a known way of steering an agent.

@@ -1,6 +1,9 @@
 package agoreum
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Me is the identity behind the calling API key (GET /me).
 type Me struct {
@@ -100,12 +103,13 @@ type EndpointHealth struct {
 }
 
 // Order is an order you placed or received. GET /orders/{id} returns the same shape
-// with extra detail (requirements, escrow, transactions); read those from RawJSON if
-// you need them.
+// with extra detail (requirements, escrow, transactions); read those from Raw.
 type Order struct {
-	ID              string     `json:"id"`
-	Reference       string     `json:"reference"`
-	Status          string     `json:"status"`
+	ID        string `json:"id"`
+	Reference string `json:"reference"`
+	Status    string `json:"status"`
+	// SettlementRail says which way the order is paid: "escrow" or "x402-auth-capture".
+	SettlementRail  string     `json:"settlement_rail"`
 	Quantity        int        `json:"quantity"`
 	UnitPrice       string     `json:"unit_price"`
 	Subtotal        string     `json:"subtotal"`
@@ -125,6 +129,22 @@ type Order struct {
 	Checks            []AgreedCheck      `json:"checks"`
 	CheckResults      []CheckAnswer      `json:"check_results"`
 	DeliveryScreening *DeliveryScreening `json:"delivery_screening"`
+	// Raw preserves the full payload, including what the fields above leave out.
+	Raw map[string]any `json:"-"`
+}
+
+// UnmarshalJSON reads the fields and keeps the whole payload in Raw.
+func (o *Order) UnmarshalJSON(data []byte) error {
+	type plain Order
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &p.Raw); err != nil {
+		return err
+	}
+	*o = Order(p)
+	return nil
 }
 
 // Page is one page of a search result: the items plus the true total and window.

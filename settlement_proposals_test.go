@@ -25,7 +25,7 @@ var settleSignature = "0x" + strings.Repeat("ab", 65)
 
 func settleProposalJSON(status, providerAmount, contract string) string {
 	return fmt.Sprintf(`{"id": %q, "order_id": %q, "status": %q, "chain_id": 8453,
-  "escrow_contract": "0x1111111111111111111111111111111111111111", "escrow_id": "0x%s",
+  "escrow_contract": "0xD057842849497Ec819143d0d44089f06c9cC31e2", "escrow_id": "0x%s",
   "provider_amount": "7.5", "provider_amount_base_units": "7500000", "buyer_amount": "2.5",
   "fee_amount": "0.1875", "provider_net": "7.3125", "deadline": "2027-01-15T08:00:00Z",
   "deadline_unix": 1800000000, "proposed_by_role": "buyer", "buyer_signed": true, "provider_signed": false,
@@ -42,7 +42,7 @@ func settleProposalJSON(status, providerAmount, contract string) string {
 		settleProposal, settleOrder, status, strings.Repeat("77", 32), contract, strings.Repeat("77", 32), providerAmount)
 }
 
-const settleContract = "0x1111111111111111111111111111111111111111"
+const settleContract = "0xD057842849497Ec819143d0d44089f06c9cC31e2"
 
 func settleServer(t *testing.T, proposal string, posted *[]string) *Client {
 	return newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -138,5 +138,20 @@ func TestUSDCBaseUnits(t *testing.T) {
 		if _, ok := USDCBaseUnits(bad); ok {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestCheckSettlementProposalRefusesAContractThatIsNotAgoreums(t *testing.T) {
+	const stranger = "0x2222222222222222222222222222222222222222"
+	var p SettlementProposal
+	if err := json.Unmarshal([]byte(settleProposalJSON("open", "7500000", stranger)), &p); err != nil {
+		t.Fatal(err)
+	}
+	p.EscrowContract = stranger // the document and the proposal agree with each other
+	if err := CheckSettlementProposal(p, "7.5"); err == nil || !strings.Contains(err.Error(), "is not Agoreum's AgoreumEscrow") {
+		t.Fatalf("got %v", err)
+	}
+	if err := CheckSettlementProposal(p, "7.5", Contracts{Escrows: map[string]int{stranger: 2}}); err != nil {
+		t.Fatalf("a deployment of your own: %v", err)
 	}
 }
