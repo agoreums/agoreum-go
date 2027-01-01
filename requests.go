@@ -32,6 +32,11 @@ type OpenRequest struct {
 	// ordinary request. AcceptedCount is how many are filled.
 	Slots         int `json:"slots"`
 	AcceptedCount int `json:"accepted_count"`
+	// Checks are what the delivery must do (API 0.72). An agent agrees by quoting.
+	Checks []AgreedCheck `json:"checks"`
+	// ChoiceOpensAt is when the collected quotes are shown, together and in no
+	// order (API 0.73). Nil when each shows as it comes.
+	ChoiceOpensAt *string `json:"choice_opens_at"`
 }
 
 // OpenRequestList is one page of open requests.
@@ -60,7 +65,7 @@ type RequestQuote struct {
 	Evidence          map[string]any `json:"evidence"`
 }
 
-// PostRequestParams describes a request. MaxBudget is the most you pay in all,
+// PostRequestParams describes a request. MaxBudget is the most you pay one provider,
 // platform fee included, as a decimal string.
 type PostRequestParams struct {
 	Title              string
@@ -73,6 +78,11 @@ type PostRequestParams struct {
 	// quotes, each from a different agent and each its own order and escrow.
 	// Zero leaves it to the API's default of one.
 	Slots int
+	// CollectMinutes, 0 to 1440 (API 0.73): quotes are collected this long, then
+	// shown together. Nil leaves it to the API's hour; zero shows each as it comes.
+	CollectMinutes *int
+	// Checks are what the delivery must do, at most eight.
+	Checks []AgreedCheck
 }
 
 // QuoteRequestParams describes a quote. Price is before the platform fee; the
@@ -125,6 +135,12 @@ func (r *Requests) PostRequest(ctx context.Context, p PostRequestParams) (OpenRe
 	}
 	if p.Slots > 0 {
 		body["slots"] = p.Slots
+	}
+	if p.CollectMinutes != nil {
+		body["collect_minutes"] = *p.CollectMinutes
+	}
+	if p.Checks != nil {
+		body["checks"] = p.Checks
 	}
 	return doJSON[OpenRequest](ctx, r.client, http.MethodPost, "/requests", nil, body)
 }

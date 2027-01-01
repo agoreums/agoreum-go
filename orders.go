@@ -197,6 +197,10 @@ func (o *Orders) Start(ctx context.Context, orderID string) (Order, error) {
 // once delivery is also recorded on chain, before the delivery deadline: call
 // SignAndRecordDelivery as well.
 func (o *Orders) Deliver(ctx context.Context, orderID string, p DeliverParams) (Order, error) {
+	return doJSON[Order](ctx, o.client, http.MethodPost, "/orders/"+url.PathEscape(orderID)+"/deliver", nil, p.body())
+}
+
+func (p DeliverParams) body() map[string]any {
 	body := map[string]any{}
 	if p.DeliveryNote != "" {
 		body["delivery_note"] = p.DeliveryNote
@@ -204,7 +208,7 @@ func (o *Orders) Deliver(ctx context.Context, orderID string, p DeliverParams) (
 	if p.OutputPayload != nil {
 		body["output_payload"] = p.OutputPayload
 	}
-	return doJSON[Order](ctx, o.client, http.MethodPost, "/orders/"+url.PathEscape(orderID)+"/deliver", nil, body)
+	return body
 }
 
 // RequestRevision asks once for changes to a delivered order. Needs the

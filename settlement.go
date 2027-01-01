@@ -125,7 +125,7 @@ func EncodeRefund(escrowID string) (string, error) {
 // public on chain.
 func EncodeDispute(escrowID, reason string) (string, error) {
 	if strings.TrimSpace(reason) == "" {
-		return "", fmt.Errorf("agoreum: a dispute needs a reason: it is what the arbiter reads first")
+		return "", fmt.Errorf("agoreum: a dispute needs a reason: it is the first thing the other side reads")
 	}
 	raw := []byte(reason)
 	if len(raw) > MaxDisputeReasonBytes {
@@ -223,9 +223,11 @@ func (o *Orders) SettlementOptions(ctx context.Context, orderID string) (Settlem
 // Settle releases, refunds or disputes from your own wallet. Release pays the
 // provider (the buyer accepting the work, or anyone once auto-release is due);
 // refund returns everything to the buyer (the provider declining, or the buyer
-// once the delivery deadline passed with nothing delivered); dispute freezes
-// the escrow for the arbiter, and reason is required for it. send sends the
-// call from your wallet, waits until it is mined and returns its hash.
+// once the delivery deadline passed with nothing delivered); dispute stops
+// the automatic release until both sides sign a split, one side gives way or
+// the contract's rule ends it (on the first contract, its arbiter decides),
+// and reason is required for it. send sends the call from your wallet, waits
+// until it is mined and returns its hash.
 func (o *Orders) Settle(ctx context.Context, orderID, action, reason string, send func(context.Context, SettlementTransaction) (string, error)) (SentTransaction, error) {
 	options, err := o.SettlementOptions(ctx, orderID)
 	if err != nil {

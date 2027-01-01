@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	fundingEscrow   = "0x5e2f0b6f1c3a4d8e9b7a6c5d4e3f2a1b0c9d8e7f"
+	fundingEscrow   = "0x0d8eea79e7c4c57fbe0c31581142cb87e2c9e1c9"
 	fundingUSDC     = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
-	fundingApprove  = "0x095ea7b3" + "0000000000000000000000005e2f0b6f1c3a4d8e9b7a6c5d4e3f2a1b0c9d8e7f" + "0000000000000000000000000000000000000000000000000000000002720069"
+	fundingApprove  = "0x095ea7b3" + "0000000000000000000000000d8eea79e7c4c57fbe0c31581142cb87e2c9e1c9" + "0000000000000000000000000000000000000000000000000000000002720069"
 	fundingCreate   = "0xae6d5d16" + "0000000000000000000000000000000066666666666666666666666666666666" + "0000000000000000000000000bd63110306b2f5552d0f9943d5f6c97f4363840" + "000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913" + "0000000000000000000000000000000000000000000000000000000002720069" + "0000000000000000000000000000000000000000000000000000000000093a80" + "0000000000000000000000000000000000000000000000000000000000127500"
 	fundingEscrowID = "0x0000000000000000000000000000000066666666666666666666666666666666"
 )
@@ -84,7 +84,7 @@ func TestInstructionsThatDisagreeWithThemselvesAreRefused(t *testing.T) {
 		reason string
 	}{
 		"a tampered approval": {map[string]any{"transactions": []map[string]any{
-			{"step": "approve", "to": fundingUSDC, "data": strings.Replace(fundingApprove, "5e2f0b6f", "deadbeef", 1), "value": "0"},
+			{"step": "approve", "to": fundingUSDC, "data": strings.Replace(fundingApprove, "0d8eea79", "deadbeef", 1), "value": "0"},
 			{"step": "create_escrow", "to": fundingEscrow, "data": fundingCreate, "value": "0"},
 		}}, "approve transaction does not match"},
 		"another escrow contract": {map[string]any{"transactions": []map[string]any{
@@ -160,7 +160,7 @@ func v2Instructions(t *testing.T, over map[string]any) []byte {
 	t.Helper()
 	body := map[string]any{
 		"order_id": "66666666-6666-6666-6666-666666666666", "settlement_rail": "escrow", "chain_id": 84532,
-		"escrow_contract":   "0x5e55b47c3418f9dee97e35c20e427cb156dd334d",
+		"escrow_contract":   "0x8c3902a1d339bd6cc46b08ef9801a94796a67255",
 		"token_address":     "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
 		"escrow_id":         "0xbe379478cf142bf18eca6acb6f44d1bd541ca02e52da560e9cc850d624219e3e",
 		"provider_address":  "0x8ecb5b83e57cfd19aa2b6673173da3984a8ad68d",
@@ -183,7 +183,7 @@ func TestV2OrderGetsTheSevenArgumentCallTheContractAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if txs[1].To != "0x5e55b47c3418f9dee97e35c20e427cb156dd334d" || txs[1].Data != v2CreateMined {
+	if txs[1].To != "0x8c3902a1d339bd6cc46b08ef9801a94796a67255" || txs[1].Data != v2CreateMined {
 		t.Fatalf("create escrow = %s to %s", txs[1].Data, txs[1].To)
 	}
 }

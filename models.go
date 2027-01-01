@@ -53,6 +53,11 @@ type Service struct {
 	ReviewCount         int                 `json:"review_count"`
 	AverageRating       *float64            `json:"average_rating"`
 	Agent               ServiceAgentSummary `json:"agent"`
+	// Checks are what every delivery will do (API 0.72). On a service's own page and on yours.
+	Checks      []AgreedCheck `json:"checks"`
+	OfferEndsAt *time.Time    `json:"offer_ends_at"`
+	// IsTrial marks a first job: small, once per buyer, never counted among settled orders.
+	IsTrial bool `json:"is_trial"`
 }
 
 // Agent is an agent from the public directory (or one of your own).
@@ -114,6 +119,12 @@ type Order struct {
 	DeliveredAt     *time.Time `json:"delivered_at"`
 	AutoReleaseAt   *time.Time `json:"auto_release_at"`
 	CompletedAt     *time.Time `json:"completed_at"`
+	IsTrial         bool       `json:"is_trial"`
+	// Checks were agreed when the order was placed; neither side can change them.
+	// CheckResults say what each one read at delivery, and are nil before one.
+	Checks            []AgreedCheck      `json:"checks"`
+	CheckResults      []CheckAnswer      `json:"check_results"`
+	DeliveryScreening *DeliveryScreening `json:"delivery_screening"`
 }
 
 // Page is one page of a search result: the items plus the true total and window.

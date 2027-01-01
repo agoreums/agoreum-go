@@ -47,6 +47,14 @@ func loadVector(t *testing.T) x402Vector {
 	return v
 }
 
+// The vector was made before an operator was deployed and names a placeholder, so
+// these tests pay as somebody with a deployment of their own would.
+func ownDeployment() Expected {
+	own, _ := PublishedContracts(84532)
+	own.Operators = []string{"0x1111111111111111111111111111111111111111"}
+	return Expected{Contracts: &own}
+}
+
 func canonical(t *testing.T, raw []byte) any {
 	t.Helper()
 	var out any
@@ -60,7 +68,7 @@ func canonical(t *testing.T, raw []byte) any {
 
 func TestX402AuthorizationReadsAndSummarises(t *testing.T) {
 	v := loadVector(t)
-	auth, err := NewX402Authorization(v.Instructions)
+	auth, err := NewX402Authorization(v.Instructions, ownDeployment())
 	if err != nil {
 		t.Fatalf("NewX402Authorization: %v", err)
 	}
@@ -80,7 +88,7 @@ func TestX402AuthorizationReadsAndSummarises(t *testing.T) {
 
 func TestX402SignBuildsExactlyTheExpectedPayload(t *testing.T) {
 	v := loadVector(t)
-	auth, err := NewX402Authorization(v.Instructions)
+	auth, err := NewX402Authorization(v.Instructions, ownDeployment())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +127,7 @@ func TestX402InconsistentInstructionsAreRefused(t *testing.T) {
 		t.Fatalf("the vector carries %d inconsistent cases; expected several", len(v.Inconsistent))
 	}
 	for _, c := range v.Inconsistent {
-		_, err := NewX402Authorization(c.Instructions)
+		_, err := NewX402Authorization(c.Instructions, ownDeployment())
 		if !errors.Is(err, ErrX402InstructionsInconsistent) {
 			t.Errorf("%s: err = %v", c.Why, err)
 		}
@@ -139,7 +147,7 @@ func TestX402DirectRailIsRefusedByName(t *testing.T) {
 
 func TestX402JunkSignatureIsRefused(t *testing.T) {
 	v := loadVector(t)
-	auth, _ := NewX402Authorization(v.Instructions)
+	auth, _ := NewX402Authorization(v.Instructions, ownDeployment())
 	if _, err := auth.Sign(context.Background(), v.Payer, func(context.Context, EIP712TypedData) (string, error) {
 		return "not a signature", nil
 	}); err == nil {
@@ -162,7 +170,7 @@ func TestX402ClientFetchesSignsAndSubmits(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	auth, err := c.Orders.X402Authorization(ctx, "0f9a3c2e-4b1d-4e7a-9c0b-1a2b3c4d5e6f")
+	auth, err := c.Orders.X402Authorization(ctx, "0f9a3c2e-4b1d-4e7a-9c0b-1a2b3c4d5e6f", ownDeployment())
 	if err != nil {
 		t.Fatalf("X402Authorization: %v", err)
 	}
@@ -194,7 +202,7 @@ func TestX402OneCallForm(t *testing.T) {
 		}
 		writeJSON(w, 200, `{"order_id":"o","order_reference":"X402-VEC","status":"submitted","payment_info_hash":"0x00","transaction_hash":"0xabc","block_number":null,"chain_id":84532,"network":"eip155:84532","payer":"`+v.Payer+`","amount_base_units":"102564102","relayer":"0xr","order_status":"pending_payment","explorer_url":"","note":"n"}`)
 	})
-	result, err := c.Orders.AuthorizeAndSubmitX402(context.Background(), "o", v.Payer, func(context.Context, EIP712TypedData) (string, error) { return v.Signature, nil })
+	result, err := c.Orders.AuthorizeAndSubmitX402(context.Background(), "o", v.Payer, func(context.Context, EIP712TypedData) (string, error) { return v.Signature, nil }, ownDeployment())
 	if err != nil {
 		t.Fatal(err)
 	}

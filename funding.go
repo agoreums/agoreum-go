@@ -156,6 +156,7 @@ type fundingInstructions struct {
 	ChainID                 int64       `json:"chain_id"`
 	EscrowContract          string      `json:"escrow_contract"`
 	TokenAddress            string      `json:"token_address"`
+	TokenDecimals           json.Number `json:"token_decimals"`
 	EscrowID                string      `json:"escrow_id"`
 	ProviderAddress         string      `json:"provider_address"`
 	AmountBaseUnits         string      `json:"amount_base_units"`
@@ -174,8 +175,9 @@ type fundingInstructions struct {
 
 // TransactionsFromInstructions builds the two calls to send, in order, from a
 // payment-instructions response body, and checks them against the API's own
-// encoding when present.
-func TransactionsFromInstructions(body []byte) ([]FundingTransaction, error) {
+// encoding when present. It returns a *PaymentRefused when they name a contract
+// that is not Agoreum's, or a payment other than the one you expect.
+func TransactionsFromInstructions(body []byte, expect ...Expected) ([]FundingTransaction, error) {
 	var in fundingInstructions
 	dec := json.NewDecoder(strings.NewReader(string(body)))
 	dec.UseNumber()
@@ -248,6 +250,13 @@ func TransactionsFromInstructions(body []byte) ([]FundingTransaction, error) {
 			}
 		}
 	}
+	if err := checkPayment(payment{
+		chainID: in.ChainID, token: in.TokenAddress, tokenDecimals: in.TokenDecimals.String(),
+		escrow: in.EscrowContract, escrowVersion: version,
+		provider: in.ProviderAddress, baseUnits: in.AmountBaseUnits,
+	}, expect); err != nil {
+		return nil, err
+	}
 	return built, nil
 }
 
@@ -255,20 +264,21 @@ func TransactionsFromInstructions(body []byte) ([]FundingTransaction, error) {
 // this order, in order, built here from the instructions' own fields and
 // checked against the API's encoding. Send the second only after the first is
 // mined, or let Fund do that with your own sender.
-func (o *Orders) FundingTransactions(ctx context.Context, orderID string) ([]FundingTransaction, error) {
+func (o *Orders) FundingTransactions(ctx context.Context, orderID string, expect ...Expected) ([]FundingTransaction, error) {
 	raw, err := o.client.request(ctx, http.MethodGet, "/orders/"+url.PathEscape(orderID)+"/payment-instructions", nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	return TransactionsFromInstructions(raw)
+	return TransactionsFromInstructions(raw, expect...)
 }
 
 // Fund funds an escrow-rail order with your own wallet: approve, then
 // createEscrow. send sends each call from the paying wallet, waits until it is
 // mined and returns its hash; the SDK never sees a key. The order shows as
-// funded once Agoreum's indexer sees the escrow on chain.
-func (o *Orders) Fund(ctx context.Context, orderID string, send SendTransaction) ([]SentTransaction, error) {
-	txs, err := o.FundingTransactions(ctx, orderID)
+// funded once Agoreum's indexer sees the escrow on chain. Say in an Expected the
+// most you will pay and who is to be paid.
+func (o *Orders) Fund(ctx context.Context, orderID string, send SendTransaction, expect ...Expected) ([]SentTransaction, error) {
+	txs, err := o.FundingTransactions(ctx, orderID, expect...)
 	if err != nil {
 		return nil, err
 	}

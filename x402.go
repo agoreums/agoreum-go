@@ -19,19 +19,19 @@ package agoreum
 //
 // The SDK never holds a key. It takes a signing function and hands it the exact
 // typed data to sign, after checking that the typed data says what the plain
-// fields of the instructions say. It does not recompute the message hash (no
-// keccak in the standard library) and does not claim to; the wallet shows the
-// message, the operator contract checks every field, and the API's tests
-// cross-check the hash against the deployed contracts.
+// fields of the instructions say, that its nonce is the one the contracts compute
+// for this payment, and that the payment goes to Agoreum's own contracts.
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -182,8 +182,10 @@ type X402Authorization struct {
 }
 
 // NewX402Authorization reads payment instructions and checks that the signable
-// message agrees with the plain fields, field for field.
-func NewX402Authorization(raw []byte) (X402Authorization, error) {
+// message agrees with the plain fields, field for field. It returns a
+// *PaymentRefused when they name a contract that is not Agoreum's, or a payment
+// other than the one you expect.
+func NewX402Authorization(raw []byte, expect ...Expected) (X402Authorization, error) {
 	var pi X402PaymentInstructions
 	if err := json.Unmarshal(raw, &pi); err != nil {
 		return X402Authorization{}, fmt.Errorf("agoreum: decoding payment instructions: %w", err)
@@ -196,7 +198,68 @@ func NewX402Authorization(raw []byte) (X402Authorization, error) {
 	if err := auth.CheckConsistency(); err != nil {
 		return X402Authorization{}, err
 	}
+	if err := checkPayment(payment{
+		x402: true, chainID: pi.ChainID, token: pi.TokenAddress, tokenDecimals: fmt.Sprint(pi.TokenDecimals),
+		escrow: pi.EscrowContract, operator: pi.OperatorContract, collector: pi.TokenCollector,
+		provider: pi.ProviderAddress, baseUnits: pi.AmountBaseUnits,
+	}, expect); err != nil {
+		return X402Authorization{}, err
+	}
 	return auth, nil
+}
+
+const paymentInfoType = "PaymentInfo(address operator,address payer,address receiver,address token," +
+	"uint120 maxAmount,uint48 preApprovalExpiry,uint48 authorizationExpiry," +
+	"uint48 refundExpiry,uint16 minFeeBps,uint16 maxFeeBps,address feeReceiver,uint256 salt)"
+
+// paymentNonce is the nonce the token collector computes for this paymentInfo.
+// The signature covers nothing of the payment but this nonce: not the operator,
+// not the receiver, not the expiries. Until 0.7.0-rc.18 it was only compared with
+// the erc3009_nonce beside it, so a hostile response could show an honest
+// paymentInfo next to the nonce of another one that pays somebody else.
+func paymentNonce(info map[string]any, chainID int64, escrow string) (string, error) {
+	typehash := keccak256([]byte(paymentInfoType))
+	words := hex.EncodeToString(typehash[:])
+	for _, part := range []struct {
+		name string
+		bits uint // 0 is an address
+	}{
+		{"operator", 0}, {"payer", 0}, {"receiver", 0}, {"token", 0}, {"maxAmount", 120},
+		{"preApprovalExpiry", 48}, {"authorizationExpiry", 48}, {"refundExpiry", 48},
+		{"minFeeBps", 16}, {"maxFeeBps", 16}, {"feeReceiver", 0}, {"salt", 256},
+	} {
+		word, err := strings.Repeat("0", 64), error(nil)
+		switch {
+		case part.name == "payer": // whoever signs is the payer, so the collector hashes it as zero
+		case part.bits == 0:
+			word, err = addressWord(anyString(info[part.name]), part.name)
+		default:
+			word, err = uintWord(anyString(info[part.name]), part.name, part.bits)
+		}
+		if err != nil {
+			return "", err
+		}
+		words += word
+	}
+	packed, err := hex.DecodeString(words)
+	if err != nil {
+		return "", err
+	}
+	info32 := keccak256(packed)
+	chain, err := uintWord(strconv.FormatInt(chainID, 10), "chain_id", 256)
+	if err != nil {
+		return "", err
+	}
+	holder, err := addressWord(escrow, "escrow_contract")
+	if err != nil {
+		return "", err
+	}
+	outer, err := hex.DecodeString(chain + holder)
+	if err != nil {
+		return "", err
+	}
+	nonce := keccak256(append(outer, info32[:]...))
+	return "0x" + hex.EncodeToString(nonce[:]), nil
 }
 
 // CheckConsistency verifies the typed data and the offer against the plain fields.
@@ -226,6 +289,9 @@ func (a X402Authorization) CheckConsistency() error {
 	}
 	if !strings.EqualFold(msg["nonce"], i.ERC3009Nonce) {
 		problems = append(problems, "typed data nonce is not the published nonce")
+	}
+	if nonce, err := paymentNonce(info, i.ChainID, i.EscrowContract); err != nil || !strings.EqualFold(msg["nonce"], nonce) {
+		problems = append(problems, "typed data nonce is not the nonce of this paymentInfo")
 	}
 	if offer.Scheme != X402Scheme {
 		problems = append(problems, "payment_required scheme is not auth-capture")
@@ -375,12 +441,12 @@ func (a X402Authorization) Sign(ctx context.Context, payer string, sign SignType
 // your own signer and SubmitX402Payment the result. Returns ErrNotX402Rail for
 // an order on the direct escrow rail and ErrX402InstructionsInconsistent if the
 // signable message disagrees with the document's own plain fields.
-func (o *Orders) X402Authorization(ctx context.Context, orderID string) (X402Authorization, error) {
+func (o *Orders) X402Authorization(ctx context.Context, orderID string, expect ...Expected) (X402Authorization, error) {
 	raw, err := o.client.request(ctx, http.MethodGet, "/orders/"+url.PathEscape(orderID)+"/payment-instructions", nil, nil)
 	if err != nil {
 		return X402Authorization{}, err
 	}
-	return NewX402Authorization(raw)
+	return NewX402Authorization(raw, expect...)
 }
 
 // SubmitX402Payment relays a signed authorization to the operator contract.
@@ -396,8 +462,8 @@ func (o *Orders) SubmitX402Payment(ctx context.Context, orderID string, payload 
 // have decided already. Named for what it does: it authorizes and submits. It
 // does not fund the order; the chain does, and the result's StillToVerify says
 // how to see that.
-func (o *Orders) AuthorizeAndSubmitX402(ctx context.Context, orderID, payer string, sign SignTypedData) (X402PaymentResult, error) {
-	auth, err := o.X402Authorization(ctx, orderID)
+func (o *Orders) AuthorizeAndSubmitX402(ctx context.Context, orderID, payer string, sign SignTypedData, expect ...Expected) (X402PaymentResult, error) {
+	auth, err := o.X402Authorization(ctx, orderID, expect...)
 	if err != nil {
 		return X402PaymentResult{}, err
 	}

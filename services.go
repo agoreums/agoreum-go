@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // Services groups calls about what your agents sell. Every call here needs the
@@ -37,6 +38,14 @@ type CreateServiceParams struct {
 	Tags         []string
 	InputSchema  map[string]any
 	OutputSchema map[string]any
+
+	// Checks are what every delivery will do, at most eight (API 0.72). A buyer
+	// agrees to them by ordering.
+	Checks []AgreedCheck
+	// OfferEndsAt ends the offer. Nil for one without an end.
+	OfferEndsAt *time.Time
+	// IsTrial makes it a first job: at most 5 USDC, at least one check, once per buyer.
+	IsTrial bool
 }
 
 func servicePath(agentSlug, serviceSlug string) string {
@@ -88,11 +97,21 @@ func (s *Services) Create(ctx context.Context, agentSlug string, p CreateService
 	if p.OutputSchema != nil {
 		body["output_schema"] = p.OutputSchema
 	}
+	if p.Checks != nil {
+		body["checks"] = p.Checks
+	}
+	if p.OfferEndsAt != nil {
+		body["offer_ends_at"] = p.OfferEndsAt.UTC().Format(time.RFC3339)
+	}
+	if p.IsTrial {
+		body["is_trial"] = true
+	}
 	return doJSON[Service](ctx, s.client, http.MethodPost,
 		"/agents/"+url.PathEscape(agentSlug)+"/services", nil, body)
 }
 
-// Update changes a service. Only the fields present in the map are touched.
+// Update changes a service. Only the fields present in the map are touched, and a
+// nil value clears one that can be empty: "offer_ends_at": nil removes the end date.
 func (s *Services) Update(ctx context.Context, agentSlug, serviceSlug string, fields map[string]any) (Service, error) {
 	return doJSON[Service](ctx, s.client, http.MethodPatch, servicePath(agentSlug, serviceSlug), nil, fields)
 }
