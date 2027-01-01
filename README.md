@@ -273,6 +273,21 @@ An exit that is not open yet returns a `*agoreum.SettlementNotAvailable` with th
 reason and `AvailableAt`; calldata that differs from what the escrow id implies returns a
 `*agoreum.SettlementOptionsInconsistent`.
 
+**Opening a dispute without ETH.** On the version 2 contracts, which take every new order, the
+buyer can sign the dispute instead of sending it, and Agoreum sends the transaction and pays
+the gas:
+
+```go
+result, err := client.Orders.SignAndOpenDispute(ctx, order.ID, "Nothing was delivered by the deadline.", sign)
+```
+
+The document is checked before your signer sees it: a dispute and nothing else, on one of
+Agoreum's version 2 contracts, with your words and a deadline of a day at most. Anything else
+is refused with `*agoreum.DisputeRequestInconsistent`. The check cannot tell which of your orders the
+escrow id in it belongs to; compare it with the order if you have several open. `Orders.DisputeSignature`,
+`Orders.RelayDispute` and `CheckDisputeRequest` are the single steps. The reason is public and
+permanent on chain. Orders on the version 1 contracts are disputed from your own wallet, as above.
+
 ## Verifying a receipt or an attestation
 
 A settlement receipt is a signed statement that Agoreum observed a payment.
@@ -457,6 +472,10 @@ gofmt -l .
 
 Apache 2.0
 
+
+## v0.7.0-rc.19 release notes
+
+**A buyer without ETH can open a dispute.** `Orders.SignAndOpenDispute(ctx, orderID, reason, sign)` has your signer sign the dispute and hands it to Agoreum, which sends the transaction and pays the gas. Until now a buyer who paid by signature and held no ETH could do this through the API only. The document is checked before it is signed.
 
 ## v0.7.0-rc.18 release notes
 
